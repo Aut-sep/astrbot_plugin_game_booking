@@ -82,23 +82,21 @@ class WebAPIMixin:
             return jsonify(
                 {
                     "success": True,
-                    "data": {
-                        "group_id": board.group_id,
-                        "biz_date": board.biz_date,
-                        "current_biz_date": self.service.get_biz_date(),
-                        "teams": [self._team_to_dict(t) for t in board.teams],
-                        "idle_entries": [
-                            {
-                                "user_id": e.user_id,
-                                "user_name": e.user_name,
-                                "available_after": e.available_after,
-                                "games": e.games,
-                                "updated_at": e.updated_at,
-                            }
-                            for e in board.idle_entries
-                        ],
-                        "future_team_counts": board.future_team_counts,
-                    },
+                    "group_id": board.group_id,
+                    "biz_date": board.biz_date,
+                    "current_biz_date": self.service.get_biz_date(),
+                    "teams": [self._team_to_dict(t) for t in board.teams],
+                    "idle_entries": [
+                        {
+                            "user_id": e.user_id,
+                            "user_name": e.user_name,
+                            "available_after": e.available_after,
+                            "games": e.games,
+                            "updated_at": e.updated_at,
+                        }
+                        for e in board.idle_entries
+                    ],
+                    "future_team_counts": board.future_team_counts,
                 }
             )
         except BookingError as exc:

@@ -312,8 +312,28 @@
 
   <div class="toast" id="toast"></div>
 
+  <script src="/api/plugin/page/bridge-sdk.js"></script>
   <script>
     const $ = (id) => document.getElementById(id);
+    const memoryStorage = new Map();
+    const safeStorage = {
+      getItem(key) {
+        try {
+          return window.localStorage.getItem(key);
+        } catch {
+          return memoryStorage.has(key) ? memoryStorage.get(key) : null;
+        }
+      },
+      setItem(key, value) {
+        const str = String(value);
+        memoryStorage.set(key, str);
+        try {
+          window.localStorage.setItem(key, str);
+        } catch {
+          // AstrBot 插件 iframe 处于无 allow-same-origin 的 sandbox 中，降级到内存态
+        }
+      },
+    };
     let bridge = null;
 
     async function getBridge() {
@@ -366,10 +386,10 @@
     }
 
     function getUserId() {
-      let uid = localStorage.getItem("gb_user_id");
+      let uid = safeStorage.getItem("gb_user_id");
       if (!uid) {
         uid = "web_" + Math.random().toString(36).slice(2, 10);
-        localStorage.setItem("gb_user_id", uid);
+        safeStorage.setItem("gb_user_id", uid);
       }
       return uid;
     }
@@ -400,11 +420,12 @@
       if (date) params.date = date;
 
       try {
-        const { data } = await apiGet("board", params);
-        if (!$("groupInput").value.trim()) $("groupInput").value = data.group_id;
+        const res = await apiGet("board", params);
+        const data = res && res.data && typeof res.data === "object" ? res.data : res;
+        if (!$("groupInput").value.trim() && data.group_id) $("groupInput").value = data.group_id;
         $("bizInfo").textContent = `群组：${data.group_id} · 业务日：${data.biz_date}`;
-        renderTeams(data.teams);
-        renderIdle(data.idle_entries);
+        renderTeams(data.teams || []);
+        renderIdle(data.idle_entries || []);
       } catch (e) {
         $("bizInfo").textContent = e.message;
         showToast(e.message);
@@ -476,7 +497,7 @@
         $("nickInput").focus();
         return null;
       }
-      localStorage.setItem("gb_nick", nick);
+      safeStorage.setItem("gb_nick", nick);
       return nick;
     }
 
@@ -522,68 +543,81 @@
       } catch (e) { showToast(e.message); }
     }
 
-    $("nickInput").value = localStorage.getItem("gb_nick") || "";
-    $("groupInput").value = localStorage.getItem("gb_group") || "";
-    $("groupInput").addEventListener("change", () => {
-      localStorage.setItem("gb_group", $("groupInput").value.trim());
-      loadBoard();
-    });
-    $("dateSelect").addEventListener("change", loadBoard);
-    $("refreshBtn").addEventListener("click", loadBoard);
-
-    $("openTeamBtn").addEventListener("click", () => { if (ensureNick()) $("teamDialog").showModal(); });
-    $("closeTeamBtn").addEventListener("click", () => $("teamDialog").close());
-    $("submitTeamBtn").addEventListener("click", async () => {
-      const nick = ensureNick();
-      if (!nick) return;
+    function init() {
       try {
-        await apiPost("create_team", {
-          group_id: $("groupInput").value.trim(),
-          user_id: getUserId(),
-          user_name: nick,
-          game: $("tGame").value.trim(),
-          time: $("tTime").value.trim(),
-          max_players: Number($("tMax").value || 0),
-          remark: $("tRemark").value.trim(),
+        $("nickInput").value = safeStorage.getItem("gb_nick") || "";
+        $("groupInput").value = safeStorage.getItem("gb_group") || "";
+        $("groupInput").addEventListener("change", () => {
+          safeStorage.setItem("gb_group", $("groupInput").value.trim());
+          loadBoard();
         });
-        $("teamDialog").close();
-        showToast("发车成功！");
-        loadBoard();
-      } catch (e) { showToast(e.message); }
-    });
+        $("dateSelect").addEventListener("change", loadBoard);
+        $("refreshBtn").addEventListener("click", loadBoard);
 
-    $("openIdleBtn").addEventListener("click", () => { if (ensureNick()) $("idleDialog").showModal(); });
-    $("closeIdleBtn").addEventListener("click", () => $("idleDialog").close());
-    $("submitIdleBtn").addEventListener("click", async () => {
-      const nick = ensureNick();
-      if (!nick) return;
-      try {
-        const res = await apiPost("set_idle", {
-          group_id: $("groupInput").value.trim(),
-          user_id: getUserId(),
-          user_name: nick,
-          available_after: $("iTime").value.trim(),
-          games: $("iGames").value.trim(),
+        $("openTeamBtn").addEventListener("click", () => { if (ensureNick()) $("teamDialog").showModal(); });
+        $("closeTeamBtn").addEventListener("click", () => $("teamDialog").close());
+        $("submitTeamBtn").addEventListener("click", async () => {
+          const nick = ensureNick();
+          if (!nick) return;
+          try {
+            await apiPost("create_team", {
+              group_id: $("groupInput").value.trim(),
+              user_id: getUserId(),
+              user_name: nick,
+              game: $("tGame").value.trim(),
+              time: $("tTime").value.trim(),
+              max_players: Number($("tMax").value || 0),
+              remark: $("tRemark").value.trim(),
+            });
+            $("teamDialog").close();
+            showToast("发车成功！");
+            loadBoard();
+          } catch (e) { showToast(e.message); }
         });
-        $("idleDialog").close();
-        showToast(res.message);
-        loadBoard();
-      } catch (e) { showToast(e.message); }
-    });
 
-    $("cancelIdleBtn").addEventListener("click", async () => {
-      try {
-        const res = await apiPost("cancel_idle", {
-          group_id: $("groupInput").value.trim(),
-          user_id: getUserId(),
+        $("openIdleBtn").addEventListener("click", () => { if (ensureNick()) $("idleDialog").showModal(); });
+        $("closeIdleBtn").addEventListener("click", () => $("idleDialog").close());
+        $("submitIdleBtn").addEventListener("click", async () => {
+          const nick = ensureNick();
+          if (!nick) return;
+          try {
+            const res = await apiPost("set_idle", {
+              group_id: $("groupInput").value.trim(),
+              user_id: getUserId(),
+              user_name: nick,
+              available_after: $("iTime").value.trim(),
+              games: $("iGames").value.trim(),
+            });
+            $("idleDialog").close();
+            showToast(res.message);
+            loadBoard();
+          } catch (e) { showToast(e.message); }
         });
-        showToast(res.message);
-        loadBoard();
-      } catch (e) { showToast(e.message); }
-    });
 
-    loadBoard();
-    setInterval(loadBoard, 30000);
+        $("cancelIdleBtn").addEventListener("click", async () => {
+          try {
+            const res = await apiPost("cancel_idle", {
+              group_id: $("groupInput").value.trim(),
+              user_id: getUserId(),
+            });
+            showToast(res.message);
+            loadBoard();
+          } catch (e) { showToast(e.message); }
+        });
+
+        loadBoard();
+        setInterval(loadBoard, 30000);
+      } catch (e) {
+        $("bizInfo").textContent = (e && e.message) || "页面初始化失败";
+        showToast($("bizInfo").textContent);
+      }
+    }
+
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", init, { once: true });
+    } else {
+      init();
+    }
   </script>
 </body>
 </html>
