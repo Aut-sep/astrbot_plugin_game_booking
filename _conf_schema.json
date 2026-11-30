@@ -56,7 +56,7 @@
   },
   "game_aliases": {
     "description": "游戏别名归一化词典",
-    "type": "object",
+    "type": "dict",
     "default": {
       "cs": "CS2",
       "csgo": "CS2",
