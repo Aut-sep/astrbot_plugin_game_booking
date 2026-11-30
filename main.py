@@ -48,6 +48,7 @@ class GameBookingPlugin(WebAPIMixin, Star):
         self._init_lock = asyncio.Lock()
         self._initialized = False
         self._startup_task: asyncio.Task[None] | None = None
+        self._register_web_api()
         try:
             loop = asyncio.get_running_loop()
             self._startup_task = loop.create_task(self._ensure_initialized())
@@ -66,7 +67,6 @@ class GameBookingPlugin(WebAPIMixin, Star):
                 return
             await self.storage.initialize()
             self.scheduler.start()
-            self._register_web_api()
             self._initialized = True
             logger.info(f"astrbot_plugin_game_booking 已初始化，数据库路径: {self.db_path}")
 

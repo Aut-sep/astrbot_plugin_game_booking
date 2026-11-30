@@ -316,23 +316,53 @@
     const $ = (id) => document.getElementById(id);
     let bridge = null;
 
-    function waitForAstrBotBridge(timeoutMs = 3000, intervalMs = 50) {
+    async function getBridge() {
+      if (bridge) return bridge;
       const startedAt = Date.now();
-      return new Promise((resolve, reject) => {
+      const found = await new Promise((resolve, reject) => {
         const tick = () => {
-          const b = window.AstrBotPluginPage;
+          const b = window.AstrBotPluginView || window.AstrBotPluginPage;
           if (b && typeof b.apiGet === "function" && typeof b.apiPost === "function") {
             resolve(b);
             return;
           }
-          if (Date.now() - startedAt >= timeoutMs) {
-            reject(new Error("请在 AstrBot WebUI 插件管理页中打开本页面"));
+          if (Date.now() - startedAt >= 4000) {
+            reject(new Error("未检测到 AstrBot Bridge，请在 AstrBot WebUI 中打开本页面"));
             return;
           }
-          setTimeout(tick, intervalMs);
+          setTimeout(tick, 50);
         };
         tick();
       });
+      if (typeof found.ready === "function") {
+        await Promise.race([
+          found.ready(),
+          new Promise((_, rej) => setTimeout(() => rej(new Error("AstrBot Bridge 握手超时，请刷新页面重试")), 5000)),
+        ]);
+      }
+      bridge = found;
+      return bridge;
+    }
+
+    function withTimeout(promise, ms = 8000) {
+      return Promise.race([
+        promise,
+        new Promise((_, rej) => setTimeout(() => rej(new Error("请求插件接口超时，请检查插件是否已启用")), ms)),
+      ]);
+    }
+
+    async function apiGet(path, params = {}) {
+      const b = await getBridge();
+      const res = await withTimeout(b.apiGet(path, params));
+      if (!res || res.success === false) throw new Error((res && res.error) || "请求失败");
+      return res;
+    }
+
+    async function apiPost(path, body) {
+      const b = await getBridge();
+      const res = await withTimeout(b.apiPost(path, body));
+      if (!res || res.success === false) throw new Error((res && res.error) || "请求失败");
+      return res;
     }
 
     function getUserId() {
@@ -352,20 +382,6 @@
       el._timer = setTimeout(() => (el.style.display = "none"), 2800);
     }
 
-    async function apiGet(path) {
-      if (!bridge) bridge = await waitForAstrBotBridge();
-      const res = await bridge.apiGet(path);
-      if (!res || res.success === false) throw new Error((res && res.error) || "请求失败");
-      return res;
-    }
-
-    async function apiPost(path, body) {
-      if (!bridge) bridge = await waitForAstrBotBridge();
-      const res = await bridge.apiPost(path, body);
-      if (!res || res.success === false) throw new Error((res && res.error) || "请求失败");
-      return res;
-    }
-
     function fmtTime(iso) {
       return iso && iso.length >= 16 ? iso.slice(11, 16) : iso;
     }
@@ -379,13 +395,12 @@
     async function loadBoard() {
       const group = $("groupInput").value.trim();
       const date = $("dateSelect").value;
-      const q = new URLSearchParams();
-      if (group) q.set("group_id", group);
-      if (date) q.set("date", date);
-      const queryStr = q.toString();
+      const params = {};
+      if (group) params.group_id = group;
+      if (date) params.date = date;
 
       try {
-        const { data } = await apiGet(queryStr ? `board?${queryStr}` : "board");
+        const { data } = await apiGet("board", params);
         if (!$("groupInput").value.trim()) $("groupInput").value = data.group_id;
         $("bizInfo").textContent = `群组：${data.group_id} · 业务日：${data.biz_date}`;
         renderTeams(data.teams);
