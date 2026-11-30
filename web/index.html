@@ -1,0 +1,567 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>今晚开黑看板 · Game Booking</title>
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --surface: #131926;
+      --surface-2: #1a2234;
+      --border: #263147;
+      --text: #eef2ff;
+      --muted: #94a3b8;
+      --accent: #3b82f6;
+      --accent-hover: #2563eb;
+      --green: #10b981;
+      --amber: #f59e0b;
+      --red: #ef4444;
+      --radius: 12px;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    .container {
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 20px 16px 48px;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 20px;
+    }
+    .title-wrap h1 {
+      margin: 0;
+      font-size: 20px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .subtitle {
+      font-size: 13px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+    input, select, button {
+      font: inherit;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      padding: 7px 11px;
+      font-size: 13px;
+    }
+    input:focus, select:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+    button {
+      cursor: pointer;
+      font-weight: 500;
+      transition: background 0.15s, border-color 0.15s;
+    }
+    button:hover { background: var(--surface-2); }
+    .btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+    .btn-primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+    .btn-success {
+      background: rgba(16, 185, 129, 0.15);
+      border-color: rgba(16, 185, 129, 0.4);
+      color: #34d399;
+    }
+    .btn-danger {
+      background: rgba(239, 68, 68, 0.12);
+      border-color: rgba(239, 68, 68, 0.35);
+      color: #f87171;
+    }
+    .section-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin: 22px 0 12px;
+    }
+    .section-head h2 {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 600;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+      gap: 12px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .card-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 8px;
+    }
+    .game-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-weight: 600;
+      font-size: 15px;
+    }
+    .short-id {
+      color: var(--accent);
+      font-family: ui-monospace, monospace;
+      font-size: 13px;
+    }
+    .cap-pill {
+      font-size: 12px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(59, 130, 246, 0.15);
+      color: #93c5fd;
+      white-space: nowrap;
+    }
+    .cap-pill.full {
+      background: rgba(245, 158, 11, 0.15);
+      color: #fcd34d;
+    }
+    .meta {
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .members {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .tag {
+      font-size: 12px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      padding: 2px 8px;
+      border-radius: 6px;
+    }
+    .tag.wait {
+      border-style: dashed;
+      color: #fcd34d;
+    }
+    .card-actions {
+      display: flex;
+      gap: 8px;
+      margin-top: auto;
+      padding-top: 4px;
+    }
+    .idle-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .idle-row {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .empty {
+      background: var(--surface);
+      border: 1px dashed var(--border);
+      border-radius: var(--radius);
+      padding: 24px;
+      text-align: center;
+      color: var(--muted);
+      font-size: 13px;
+    }
+    dialog {
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      width: min(92vw, 400px);
+    }
+    dialog::backdrop { background: rgba(0, 0, 0, 0.65); }
+    .form-row {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      margin-bottom: 12px;
+    }
+    .form-row label { font-size: 12px; color: var(--muted); }
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #1e293b;
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 9px 16px;
+      border-radius: 999px;
+      font-size: 13px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+      z-index: 999;
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="title-wrap">
+        <h1>🎮 今晚开黑看板</h1>
+        <div class="subtitle" id="bizInfo">加载中...</div>
+      </div>
+      <div class="controls">
+        <select id="dateSelect">
+          <option value="">今晚（当前业务日）</option>
+          <option value="明天">明天</option>
+          <option value="后天">后天</option>
+        </select>
+        <input id="groupInput" placeholder="群号 (如 default)" style="width: 120px" />
+        <input id="nickInput" placeholder="你的昵称" style="width: 110px" />
+        <button id="refreshBtn" title="刷新">↻ 刷新</button>
+      </div>
+    </header>
+
+    <div class="section-head">
+      <h2>🚗 车队列表</h2>
+      <button class="btn-primary" id="openTeamBtn">+ 发起车队</button>
+    </div>
+    <div id="teamsContainer"></div>
+
+    <div class="section-head">
+      <h2>🪑 散人有空池</h2>
+      <div style="display:flex;gap:8px;">
+        <button id="cancelIdleBtn">下线</button>
+        <button class="btn-success" id="openIdleBtn">+ 我有空</button>
+      </div>
+    </div>
+    <div id="idleContainer"></div>
+  </div>
+
+  <dialog id="teamDialog">
+    <h3 style="margin:0 0 14px;font-size:16px;">发起新车队</h3>
+    <div class="form-row">
+      <label>游戏名称（支持别名，如 cs2、瓦、lol）</label>
+      <input id="tGame" placeholder="CS2" />
+    </div>
+    <div class="form-row">
+      <label>发车时间（如 21:00、21点半）</label>
+      <input id="tTime" placeholder="21:00" />
+    </div>
+    <div class="form-row">
+      <label>人数上限（0 表示不限）</label>
+      <input id="tMax" type="number" min="0" max="100" value="5" />
+    </div>
+    <div class="form-row">
+      <label>备注（可选）</label>
+      <input id="tRemark" placeholder="官匹来枪男" />
+    </div>
+    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px;">
+      <button id="closeTeamBtn">取消</button>
+      <button class="btn-primary" id="submitTeamBtn">确认发车</button>
+    </div>
+  </dialog>
+
+  <dialog id="idleDialog">
+    <h3 style="margin:0 0 14px;font-size:16px;">登记散人意向</h3>
+    <div class="form-row">
+      <label>什么时候有空（如 随时、20:30）</label>
+      <input id="iTime" value="随时" />
+    </div>
+    <div class="form-row">
+      <label>想玩的游戏（逗号分隔，如 CS2, 瓦, 都行）</label>
+      <input id="iGames" placeholder="CS2, 无畏契约" />
+    </div>
+    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px;">
+      <button id="closeIdleBtn">取消</button>
+      <button class="btn-success" id="submitIdleBtn">确认登记</button>
+    </div>
+  </dialog>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const basePath = location.pathname.startsWith("/booking") ? "/booking" : "";
+    const $ = (id) => document.getElementById(id);
+
+    function getUserId() {
+      let uid = localStorage.getItem("gb_user_id");
+      if (!uid) {
+        uid = "web_" + Math.random().toString(36).slice(2, 10);
+        localStorage.setItem("gb_user_id", uid);
+      }
+      return uid;
+    }
+
+    function showToast(msg) {
+      const el = $("toast");
+      el.textContent = msg;
+      el.style.display = "block";
+      clearTimeout(el._timer);
+      el._timer = setTimeout(() => (el.style.display = "none"), 2800);
+    }
+
+    async function api(path, options = {}) {
+      const res = await fetch(basePath + path, {
+        headers: { "Content-Type": "application/json" },
+        ...options,
+      });
+      const json = await res.json();
+      if (!json.ok) throw new Error(json.error || "请求失败");
+      return json;
+    }
+
+    function fmtTime(iso) {
+      return iso && iso.length >= 16 ? iso.slice(11, 16) : iso;
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, (c) => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      }[c]));
+    }
+
+    async function loadBoard() {
+      const group = $("groupInput").value.trim();
+      const date = $("dateSelect").value;
+      const q = new URLSearchParams();
+      if (group) q.set("group_id", group);
+      if (date) q.set("date", date);
+
+      try {
+        const { data } = await api("/api/board?" + q.toString());
+        if (!$("groupInput").value.trim()) $("groupInput").value = data.group_id;
+        $("bizInfo").textContent = `群组：${data.group_id} · 业务日：${data.biz_date}`;
+        renderTeams(data.teams);
+        renderIdle(data.idle_entries);
+      } catch (e) {
+        showToast(e.message);
+      }
+    }
+
+    function renderTeams(teams) {
+      const container = $("teamsContainer");
+      if (!teams.length) {
+        container.innerHTML = `<div class="empty">暂无车队，点击右上角「+ 发起车队」开第一辆车吧！</div>`;
+        return;
+      }
+      const myId = getUserId();
+      container.innerHTML = `<div class="grid">${teams.map((t) => {
+        const joinedCnt = t.joined.length;
+        const waitCnt = t.waitlist.length;
+        const isFull = t.max_players > 0 && joinedCnt >= t.max_players;
+        const capText = t.max_players === 0
+          ? `${joinedCnt}人 (不限)`
+          : (isFull ? `${joinedCnt}/${t.max_players}人` + (waitCnt ? ` · 候补${waitCnt}` : " · 满员") : `${joinedCnt}/${t.max_players}人 (缺${t.max_players - joinedCnt})`);
+        const inTeam = t.joined.some(m => m.user_id === myId) || t.waitlist.some(m => m.user_id === myId);
+        const isCreator = t.creator_id === myId;
+        return `
+          <div class="card">
+            <div class="card-top">
+              <div class="game-badge">
+                <span class="short-id">#${t.short_id}</span>
+                <span>${escapeHtml(t.game_name)}</span>
+              </div>
+              <span class="cap-pill ${isFull ? "full" : ""}">${capText}</span>
+            </div>
+            <div class="meta">⏰ ${fmtTime(t.start_time)} · 发起：${escapeHtml(t.creator_name)}${t.remark ? " · " + escapeHtml(t.remark) : ""}</div>
+            <div class="members">
+              ${t.joined.map(m => `<span class="tag">${escapeHtml(m.user_name)}</span>`).join("")}
+              ${t.waitlist.map((m, i) => `<span class="tag wait">候补${i+1}: ${escapeHtml(m.user_name)}</span>`).join("")}
+            </div>
+            <div class="card-actions">
+              ${inTeam
+                ? `<button onclick="leaveTeam(${t.short_id})">下车</button>`
+                : `<button class="btn-primary" onclick="joinTeam(${t.short_id})">${isFull ? "加入候补" : "上车"}</button>`}
+              ${isCreator ? `<button class="btn-danger" onclick="disbandTeam(${t.short_id})">散车</button>` : ""}
+            </div>
+          </div>
+        `;
+      }).join("")}</div>`;
+    }
+
+    function renderIdle(list) {
+      const container = $("idleContainer");
+      if (!list.length) {
+        container.innerHTML = `<div class="empty">暂无散人登记，点击「+ 我有空」告知大家你想玩什么。</div>`;
+        return;
+      }
+      container.innerHTML = `<div class="idle-list">${list.map((e) => `
+        <div class="idle-row">
+          <div>
+            <strong>${escapeHtml(e.user_name)}</strong>
+            <span class="meta" style="margin-left:8px;">${escapeHtml(e.available_after)}</span>
+          </div>
+          <div class="members">${e.games.map(g => `<span class="tag">${escapeHtml(g)}</span>`).join("")}</div>
+        </div>
+      `).join("")}</div>`;
+    }
+
+    function ensureNick() {
+      const nick = $("nickInput").value.trim();
+      if (!nick) {
+        showToast("请先在右上角填写你的昵称");
+        $("nickInput").focus();
+        return null;
+      }
+      localStorage.setItem("gb_nick", nick);
+      return nick;
+    }
+
+    async function joinTeam(shortId) {
+      const nick = ensureNick();
+      if (!nick) return;
+      try {
+        const res = await api("/api/teams/join", {
+          method: "POST",
+          body: JSON.stringify({
+            group_id: $("groupInput").value.trim(),
+            date: $("dateSelect").value,
+            short_id: shortId,
+            user_id: getUserId(),
+            user_name: nick,
+          }),
+        });
+        showToast(res.message);
+        loadBoard();
+      } catch (e) { showToast(e.message); }
+    }
+
+    async function leaveTeam(shortId) {
+      try {
+        const res = await api("/api/teams/leave", {
+          method: "POST",
+          body: JSON.stringify({
+            group_id: $("groupInput").value.trim(),
+            date: $("dateSelect").value,
+            short_id: shortId,
+            user_id: getUserId(),
+          }),
+        });
+        showToast(res.message);
+        loadBoard();
+      } catch (e) { showToast(e.message); }
+    }
+
+    async function disbandTeam(shortId) {
+      try {
+        const res = await api("/api/teams/disband", {
+          method: "POST",
+          body: JSON.stringify({
+            group_id: $("groupInput").value.trim(),
+            date: $("dateSelect").value,
+            short_id: shortId,
+            user_id: getUserId(),
+          }),
+        });
+        showToast(res.message);
+        loadBoard();
+      } catch (e) { showToast(e.message); }
+    }
+
+    $("nickInput").value = localStorage.getItem("gb_nick") || "";
+    $("groupInput").value = localStorage.getItem("gb_group") || "";
+    $("groupInput").addEventListener("change", () => {
+      localStorage.setItem("gb_group", $("groupInput").value.trim());
+      loadBoard();
+    });
+    $("dateSelect").addEventListener("change", loadBoard);
+    $("refreshBtn").addEventListener("click", loadBoard);
+
+    $("openTeamBtn").addEventListener("click", () => { if (ensureNick()) $("teamDialog").showModal(); });
+    $("closeTeamBtn").addEventListener("click", () => $("teamDialog").close());
+    $("submitTeamBtn").addEventListener("click", async () => {
+      const nick = ensureNick();
+      if (!nick) return;
+      try {
+        await api("/api/teams", {
+          method: "POST",
+          body: JSON.stringify({
+            group_id: $("groupInput").value.trim(),
+            user_id: getUserId(),
+            user_name: nick,
+            game: $("tGame").value.trim(),
+            time: $("tTime").value.trim(),
+            max_players: Number($("tMax").value || 0),
+            remark: $("tRemark").value.trim(),
+          }),
+        });
+        $("teamDialog").close();
+        showToast("发车成功！");
+        loadBoard();
+      } catch (e) { showToast(e.message); }
+    });
+
+    $("openIdleBtn").addEventListener("click", () => { if (ensureNick()) $("idleDialog").showModal(); });
+    $("closeIdleBtn").addEventListener("click", () => $("idleDialog").close());
+    $("submitIdleBtn").addEventListener("click", async () => {
+      const nick = ensureNick();
+      if (!nick) return;
+      try {
+        const res = await api("/api/idle", {
+          method: "POST",
+          body: JSON.stringify({
+            group_id: $("groupInput").value.trim(),
+            user_id: getUserId(),
+            user_name: nick,
+            available_after: $("iTime").value.trim(),
+            games: $("iGames").value.trim(),
+          }),
+        });
+        $("idleDialog").close();
+        showToast(res.message);
+        loadBoard();
+      } catch (e) { showToast(e.message); }
+    });
+
+    $("cancelIdleBtn").addEventListener("click", async () => {
+      try {
+        const res = await api("/api/idle/cancel", {
+          method: "POST",
+          body: JSON.stringify({
+            group_id: $("groupInput").value.trim(),
+            user_id: getUserId(),
+          }),
+        });
+        showToast(res.message);
+        loadBoard();
+      } catch (e) { showToast(e.message); }
+    });
+
+    loadBoard();
+    setInterval(loadBoard, 30000);
+  </script>
+</body>
+</html>
