@@ -16,9 +16,10 @@ from .renderer import BookingRenderer, RenderedPayload
 from .scheduler import BookingScheduler
 from .service import BookingError, BookingService
 from .storage import BookingStorage
+from .web_api import WebAPIMixin
 
 
-class GameBookingPlugin(Star):
+class GameBookingPlugin(WebAPIMixin, Star):
     """群聊氛围 + 私聊零打扰的游戏开黑预约插件。"""
 
     def __init__(self, context: Context, config: AstrBotConfig | None = None) -> None:
@@ -65,6 +66,7 @@ class GameBookingPlugin(Star):
                 return
             await self.storage.initialize()
             self.scheduler.start()
+            self._register_web_api()
             self._initialized = True
             logger.info(f"astrbot_plugin_game_booking 已初始化，数据库路径: {self.db_path}")
 
