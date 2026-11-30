@@ -396,7 +396,7 @@ class GameBookingPlugin(Star):
         Args:
             game(string): 游戏名称，如 CS2、无畏契约、英雄联盟
             start_time(string): 发车时间，如 21:00、21点半、明晚9点
-            max_players(integer): 人数上限，0 表示不限人数
+            max_players(int): 人数上限，0 表示不限人数
             remark(string): 车队备注信息，可选
             ping_idle(boolean): 是否立即摇人通知匹配的散人，默认 false
         """
@@ -427,7 +427,7 @@ class GameBookingPlugin(Star):
         """加入指定编号的游戏开黑车队（满员自动进入候补）。
 
         Args:
-            team_short_id(integer): 车队短编号，例如 1
+            team_short_id(int): 车队短编号，例如 1
         """
         if msg := self._check_llm_enabled():
             return msg
@@ -450,7 +450,7 @@ class GameBookingPlugin(Star):
         """退出指定编号的车队或取消候补。
 
         Args:
-            team_short_id(integer): 车队短编号，例如 1
+            team_short_id(int): 车队短编号，例如 1
         """
         if msg := self._check_llm_enabled():
             return msg
