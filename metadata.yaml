@@ -1,0 +1,6 @@
+name: "astrbot_plugin_game_booking"
+version: "1.0.0"
+author: "AstrBot Game Booking"
+desc: "群组游戏开黑预约插件：支持车队发车、满员候补自动递补、散人意向池、可控摇人、私聊零打扰查表与操作、开局前提醒及跨零点业务日归档。"
+short_desc: "群聊氛围 + 私聊零打扰的轻量级游戏开黑预约插件"
+astrbot_version: ">=4.0.0"

@@ -1,0 +1,94 @@
+{
+  "default_group_id": {
+    "description": "默认群号",
+    "type": "string",
+    "default": "",
+    "hint": "单群场景下配置默认群号，群友私聊未绑定群时将自动回落至此群"
+  },
+  "day_rollover_hour": {
+    "description": "业务日切分小时（0~12）",
+    "type": "int",
+    "default": 4,
+    "hint": "默认凌晨 4 点作为每日分界线，凌晨 0~4 点仍归属前一天“今晚”业务日，过点自动归档"
+  },
+  "allow_future_days": {
+    "description": "允许提前预约天数",
+    "type": "int",
+    "default": 7,
+    "hint": "允许提前预约未来多少天（0 表示仅限当前业务日）"
+  },
+  "notify_mode": {
+    "description": "开局前提醒方式",
+    "type": "string",
+    "default": "private",
+    "options": ["none", "group", "private", "both"],
+    "hint": "none=不提醒, group=仅群聊提醒, private=仅私聊成员, both=群聊+私聊"
+  },
+  "notify_before_minutes": {
+    "description": "开局前提醒分钟数",
+    "type": "int",
+    "default": 15,
+    "hint": "在车队发车时间前多少分钟触发提醒"
+  },
+  "auto_remove_idle_on_join": {
+    "description": "上车自动移出散人池",
+    "type": "bool",
+    "default": true,
+    "hint": "散人成功加入车队（joined）后是否自动从当日散人池移除"
+  },
+  "enable_llm_tool": {
+    "description": "启用 LLM 自然语言约局工具",
+    "type": "bool",
+    "default": true,
+    "hint": "是否注册 @filter.llm_tool 以支持群内/私聊自然语言查询与约局"
+  },
+  "enable_qq_buttons": {
+    "description": "启用 QQ 官方机器人快捷按钮",
+    "type": "bool",
+    "default": false,
+    "hint": "仅在 QQ 官方机器人平台且具备模板权限时开启，否则自动降级为纯文本编号卡片"
+  },
+  "qq_button_template_id": {
+    "description": "QQ 官方按钮模板 ID",
+    "type": "string",
+    "default": "",
+    "hint": "在 QQ 开放平台申请的 Markdown/按钮模板 ID（可选）"
+  },
+  "game_aliases": {
+    "description": "游戏别名归一化词典",
+    "type": "object",
+    "default": {
+      "cs": "CS2",
+      "csgo": "CS2",
+      "go": "CS2",
+      "cs2": "CS2",
+      "val": "无畏契约",
+      "瓦": "无畏契约",
+      "瓦罗兰特": "无畏契约",
+      "valorant": "无畏契约",
+      "lol": "英雄联盟",
+      "大乱斗": "英雄联盟",
+      "联盟": "英雄联盟",
+      "apex": "APEX",
+      "派": "APEX",
+      "pubg": "PUBG",
+      "吃鸡": "PUBG",
+      "绝地求生": "PUBG",
+      "ow": "守望先锋",
+      "守望": "守望先锋",
+      "dota": "DOTA2",
+      "dota2": "DOTA2",
+      "刀塔": "DOTA2",
+      "mc": "我的世界",
+      "永劫": "永劫无间",
+      "naraka": "永劫无间",
+      "三角洲": "三角洲行动",
+      "怪猎": "怪物猎人",
+      "mh": "怪物猎人",
+      "随便": "都行",
+      "都行": "都行",
+      "任意": "都行"
+    },
+    "hint": "别名（小写匹配）到标准游戏名的映射"
+  }
+}

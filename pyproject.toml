@@ -1,0 +1,15 @@
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
+ignore = [
+    "RUF001", # 允许中文全角标点符号（如 ：，。）
+    "RUF002", # 允许 docstring 中使用中文全角标点
+    "RUF003", # 允许注释中使用中文全角标点
+]
