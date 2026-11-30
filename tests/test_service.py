@@ -252,3 +252,61 @@ async def test_multi_group_isolation_and_bind(booking_env) -> None:
     # 散车后状态为 cancelled
     disband = await service.disband_team(group_id="group_A", short_id=1, operator_id="u1")
     assert disband.team_info.team.status == TeamStatus.CANCELLED
+
+
+@pytest.mark.asyncio
+async def test_umo_fallback_backfill_and_unreached_ping(booking_env) -> None:
+    storage, service, _, _ = booking_env
+
+    # 1. 群内有人交互过，记录群 UMO；玩家 u1 曾在私聊绑定过，拥有私聊 UMO
+    await service.record_group_interaction(user_id="u0", group_id="g1", user_umo="", group_umo="group:g1")
+    await service.record_group_interaction(user_id="u1", group_id="g1", user_umo="private:u1")
+
+    # 2. u1 在私聊发车（group_umo 为空），应自动补全 group_umo="group:g1"
+    created = await service.create_team(
+        group_id="g1",
+        group_umo="",
+        creator_id="u1",
+        creator_name="私聊发车人",
+        creator_umo="private:u1",
+        game_raw="cs2",
+        time_token="21:00",
+        max_players=5,
+    )
+    assert created.team_info.team.group_umo == "group:g1"
+
+    # 3. u2 仅在群里登记散人（user_umo 为空），摇人时应归入 unreached_users 而非静默失败
+    await service.set_idle(
+        group_id="g1",
+        user_id="u2",
+        user_name="纯群散人",
+        user_umo="",
+        available_after="20:30后",
+        games=["CS2"],
+    )
+    ping_res = await service.ping_idle_for_team(group_id="g1", short_id=1, operator_id="u1")
+    assert ping_res.notified_users == []
+    assert len(ping_res.unreached_users) == 1
+    assert ping_res.unreached_users[0].user_id == "u2"
+
+    # 4. u2 在群里上车（user_umo=""），随后私聊过一次机器人，应自动回填 team_members.user_umo
+    await service.join_team(group_id="g1", short_id=1, user_id="u2", user_name="纯群散人", user_umo="")
+    await service.record_group_interaction(user_id="u2", group_id="g1", user_umo="private:u2")
+    team_after = await storage.get_open_team_by_short_id("g1", created.team_info.team.biz_date, 1)
+    assert team_after is not None
+    u2_member = next(m for m in team_after.joined if m.user_id == "u2")
+    assert u2_member.user_umo == "private:u2"
+
+
+@pytest.mark.asyncio
+async def test_chinese_time_default_evening(booking_env) -> None:
+    _, service, _, _ = booking_env
+
+    _, dt_8 = service.parse_start_time("8点")
+    assert dt_8.hour == 20 and dt_8.minute == 0
+
+    _, dt_930 = service.parse_start_time("9点半")
+    assert dt_930.hour == 21 and dt_930.minute == 30
+
+    _, dt_am = service.parse_start_time("上午9点")
+    assert dt_am.hour == 9 and dt_am.minute == 0

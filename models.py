@@ -223,6 +223,7 @@ class CreateTeamResult:
     team_info: TeamWithMembers
     matched_idle_count: int
     pinged_idle_users: list[IdleEntry] = field(default_factory=list)
+    unreached_idle_users: list[IdleEntry] = field(default_factory=list)
     notices: list[OutboundNotice] = field(default_factory=list)
 
 
@@ -262,6 +263,7 @@ class PingIdleResult:
 
     team_info: TeamWithMembers
     notified_users: list[IdleEntry] = field(default_factory=list)
+    unreached_users: list[IdleEntry] = field(default_factory=list)
     notices: list[OutboundNotice] = field(default_factory=list)
 
 

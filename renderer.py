@@ -166,8 +166,16 @@ class BookingRenderer:
         ]
         if res.pinged_idle_users:
             names = ", ".join(u.user_name for u in res.pinged_idle_users)
-            lines.append(f"📣 已向匹配散人发送通知（{len(res.pinged_idle_users)}人）：{names}")
-        elif res.matched_idle_count > 0 and not t.pinged_idle:
+            lines.append(f"📣 已向匹配散人私聊发送通知（{len(res.pinged_idle_users)}人）：{names}")
+        if res.unreached_idle_users:
+            unreached_names = ", ".join(u.user_name for u in res.unreached_idle_users)
+            lines.append(f"⚠️ 以下散人尚未私聊过机器人，无法私信通知（请在群内 @ 他们）：{unreached_names}")
+        if (
+            not res.pinged_idle_users
+            and not res.unreached_idle_users
+            and res.matched_idle_count > 0
+            and not t.pinged_idle
+        ):
             lines.append(
                 f"💡 当前散人池有 {res.matched_idle_count} 位群友想玩「{t.game_name}」，"
                 f"回复「/摇人 {t.short_id}」可通知他们。"
@@ -207,10 +215,16 @@ class BookingRenderer:
 
     def render_ping_result(self, res: PingIdleResult) -> RenderedPayload:
         t = res.team_info.team
-        if not res.notified_users:
+        if not res.notified_users and not res.unreached_users:
             return self._wrap(f"🔍 当前散人池暂无匹配「{t.game_name}」且未上车的群友。")
-        names = ", ".join(u.user_name for u in res.notified_users)
-        return self._wrap(f"📣 已向 {len(res.notified_users)} 位散人发送摇人通知：{names}")
+        lines: list[str] = []
+        if res.notified_users:
+            names = ", ".join(u.user_name for u in res.notified_users)
+            lines.append(f"📣 已向 {len(res.notified_users)} 位散人私聊发送摇人通知：{names}")
+        if res.unreached_users:
+            unreached_names = ", ".join(u.user_name for u in res.unreached_users)
+            lines.append(f"⚠️ 以下散人尚未私聊过机器人，无法私信通知（请在群内 @ 他们）：{unreached_names}")
+        return self._wrap("\n".join(lines))
 
     def render_idle_set(self, entry: IdleEntry) -> RenderedPayload:
         games_str = ", ".join(entry.games)

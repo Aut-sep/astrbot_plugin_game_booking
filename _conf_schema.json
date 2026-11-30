@@ -46,7 +46,7 @@
     "description": "启用 QQ 官方机器人快捷按钮",
     "type": "bool",
     "default": false,
-    "hint": "仅在 QQ 官方机器人平台且具备模板权限时开启，否则自动降级为纯文本编号卡片"
+    "hint": "协议预留项：当前版本统一输出纯文本编号卡片，开启后不影响实际使用"
   },
   "qq_button_template_id": {
     "description": "QQ 官方按钮模板 ID",

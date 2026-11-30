@@ -110,6 +110,12 @@ class BookingStorage:
                     user_umo TEXT NOT NULL DEFAULT '',
                     updated_at TEXT NOT NULL
                 );
+
+                CREATE TABLE IF NOT EXISTS group_info (
+                    group_id TEXT PRIMARY KEY,
+                    group_umo TEXT NOT NULL DEFAULT '',
+                    updated_at TEXT NOT NULL
+                );
                 """
             )
             conn.commit()
@@ -227,7 +233,57 @@ class BookingStorage:
                 """,
                 (user_id, group_id, user_umo, updated_at),
             )
+            if user_umo:
+                conn.execute(
+                    "UPDATE team_members SET user_umo = ? WHERE user_id = ? AND user_umo = ''",
+                    (user_umo, user_id),
+                )
+                conn.execute(
+                    "UPDATE teams SET creator_umo = ? WHERE creator_id = ? AND creator_umo = ''",
+                    (user_umo, user_id),
+                )
+                conn.execute(
+                    "UPDATE idle_pool SET user_umo = ? WHERE user_id = ? AND user_umo = ''",
+                    (user_umo, user_id),
+                )
             conn.commit()
+
+    async def upsert_group_info(self, group_id: str, group_umo: str, updated_at: str) -> None:
+        await asyncio.to_thread(self._upsert_group_info_sync, group_id, group_umo, updated_at)
+
+    def _upsert_group_info_sync(self, group_id: str, group_umo: str, updated_at: str) -> None:
+        if not group_id or not group_umo:
+            return
+        with self._lock:
+            conn = self._get_conn()
+            conn.execute(
+                """
+                INSERT INTO group_info (group_id, group_umo, updated_at)
+                VALUES (?, ?, ?)
+                ON CONFLICT(group_id) DO UPDATE SET
+                    group_umo = excluded.group_umo,
+                    updated_at = excluded.updated_at
+                """,
+                (group_id, group_umo, updated_at),
+            )
+            conn.execute(
+                "UPDATE teams SET group_umo = ? WHERE group_id = ? AND group_umo = '' AND status = 'open'",
+                (group_umo, group_id),
+            )
+            conn.commit()
+
+    async def get_group_umo(self, group_id: str) -> str:
+        return await asyncio.to_thread(self._get_group_umo_sync, group_id)
+
+    def _get_group_umo_sync(self, group_id: str) -> str:
+        with self._lock:
+            conn = self._get_conn()
+            row = conn.execute("SELECT group_umo FROM group_info WHERE group_id = ?", (group_id,)).fetchone()
+            return str(row["group_umo"]) if row and row["group_umo"] else ""
+
+    def _resolve_known_user_umo_sync(self, conn: sqlite3.Connection, user_id: str) -> str:
+        row = conn.execute("SELECT user_umo FROM user_group_bind WHERE user_id = ?", (user_id,)).fetchone()
+        return str(row["user_umo"]) if row and row["user_umo"] else ""
 
     async def get_user_group_bind(self, user_id: str) -> UserGroupBind | None:
         return await asyncio.to_thread(self._get_user_group_bind_sync, user_id)
@@ -319,6 +375,12 @@ class BookingStorage:
     ) -> TeamWithMembers:
         with self._lock:
             conn = self._get_conn()
+            if not creator_umo:
+                creator_umo = self._resolve_known_user_umo_sync(conn, creator_id)
+            if not group_umo:
+                g_row = conn.execute("SELECT group_umo FROM group_info WHERE group_id = ?", (group_id,)).fetchone()
+                if g_row and g_row["group_umo"]:
+                    group_umo = str(g_row["group_umo"])
             row = conn.execute(
                 "SELECT COALESCE(MAX(short_id), 0) + 1 AS next_id FROM teams WHERE group_id = ? AND biz_date = ?",
                 (group_id, biz_date),
@@ -479,6 +541,8 @@ class BookingStorage:
                 role = MemberRoleStatus.WAITLIST
                 waitlist_pos = len(waitlist) + 1
 
+            if not user_umo:
+                user_umo = self._resolve_known_user_umo_sync(conn, user_id)
             conn.execute(
                 """
                 INSERT INTO team_members (team_id, user_id, user_name, user_umo, role_status, joined_at)
@@ -655,6 +719,8 @@ class BookingStorage:
         games_json = json.dumps(games, ensure_ascii=False)
         with self._lock:
             conn = self._get_conn()
+            if not user_umo:
+                user_umo = self._resolve_known_user_umo_sync(conn, user_id)
             conn.execute(
                 """
                 INSERT INTO idle_pool (

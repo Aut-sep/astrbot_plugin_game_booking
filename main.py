@@ -8,6 +8,7 @@ from pathlib import Path
 
 from astrbot.api import AstrBotConfig, logger
 from astrbot.api.event import AstrMessageEvent, MessageChain, MessageEventResult, filter
+from astrbot.api.provider import ProviderRequest
 from astrbot.api.star import Context, Star, StarTools
 
 from .models import PluginConfig
@@ -112,7 +113,12 @@ class GameBookingPlugin(Star):
 
         if raw_group_id:
             # 群内交互自动记录/更新绑定群，但私聊 UMO 仅在私聊时更新
-            await self.service.record_group_interaction(user_id=user_id, group_id=str(raw_group_id), user_umo="")
+            await self.service.record_group_interaction(
+                user_id=user_id,
+                group_id=str(raw_group_id),
+                user_umo="",
+                group_umo=umo,
+            )
             return str(raw_group_id), umo, user_id, user_name, ""
 
         # 私聊场景：记录/更新私聊 UMO，并解析绑定群
@@ -330,28 +336,50 @@ class GameBookingPlugin(Star):
 
     # ==================== LLM Tool 自然语言约局 ====================
 
+    _LLM_TOOL_NAMES = (
+        "booking_get_board",
+        "booking_create_team",
+        "booking_join_team",
+        "booking_leave_team",
+        "booking_set_idle",
+        "booking_my_status",
+    )
+
+    @filter.on_llm_request()
+    async def _guard_llm_tools(self, event: AstrMessageEvent, req: ProviderRequest) -> None:
+        """当关闭 enable_llm_tool 时，从本次 LLM 请求的工具集中移除约局工具。"""
+        if self._get_config().enable_llm_tool:
+            return
+        func_tool = getattr(req, "func_tool", None)
+        if func_tool is None:
+            return
+        for tool_name in self._LLM_TOOL_NAMES:
+            if hasattr(func_tool, "remove_func"):
+                func_tool.remove_func(tool_name)
+            elif hasattr(func_tool, "func_list") and isinstance(func_tool.func_list, list):
+                func_tool.func_list = [t for t in func_tool.func_list if getattr(t, "name", None) != tool_name]
+
     def _check_llm_enabled(self) -> str | None:
         if not self._get_config().enable_llm_tool:
             return "当前未启用自然语言约局工具，请使用 `/今晚`、`/发车` 等标准指令。"
         return None
 
     @filter.llm_tool(name="booking_get_board")
-    async def tool_get_board(self, event: AstrMessageEvent, date_str: str = "") -> MessageEventResult:
+    async def tool_get_board(self, event: AstrMessageEvent, date_str: str = "") -> str:
         """查看群组当前或指定日期的游戏开黑预约看板（包含车队列表和散人有空池）。
 
         Args:
             date_str(string): 可选日期，如 今天、明天、后天、周五、12-01，留空表示今晚
         """
         if msg := self._check_llm_enabled():
-            yield event.plain_result(msg)
-            return
+            return msg
         await self._ensure_initialized()
         try:
             group_id, _, _, _, _ = await self._resolve_context(event)
             board = await self.service.get_board(group_id=group_id, date_token=date_str or None)
-            yield event.plain_result(self.renderer.render_board(board).text)
+            return self.renderer.render_board(board).text
         except BookingError as exc:
-            yield event.plain_result(f"查询失败：{exc}")
+            return f"查询失败：{exc}"
 
     @filter.llm_tool(name="booking_create_team")
     async def tool_create_team(
@@ -362,7 +390,7 @@ class GameBookingPlugin(Star):
         max_players: int = 0,
         remark: str = "",
         ping_idle: bool = False,
-    ) -> MessageEventResult:
+    ) -> str:
         """发起一个新的游戏开黑车队预约。
 
         Args:
@@ -373,8 +401,7 @@ class GameBookingPlugin(Star):
             ping_idle(boolean): 是否立即摇人通知匹配的散人，默认 false
         """
         if msg := self._check_llm_enabled():
-            yield event.plain_result(msg)
-            return
+            return msg
         await self._ensure_initialized()
         try:
             group_id, group_umo, user_id, user_name, user_umo = await self._resolve_context(event)
@@ -391,20 +418,19 @@ class GameBookingPlugin(Star):
                 ping_idle=True if ping_idle else None,
             )
             await self._dispatch_notices(res.notices)
-            yield event.plain_result(self.renderer.render_create_result(res).text)
+            return self.renderer.render_create_result(res).text
         except BookingError as exc:
-            yield event.plain_result(f"发车失败：{exc}")
+            return f"发车失败：{exc}"
 
     @filter.llm_tool(name="booking_join_team")
-    async def tool_join_team(self, event: AstrMessageEvent, team_short_id: int) -> MessageEventResult:
+    async def tool_join_team(self, event: AstrMessageEvent, team_short_id: int) -> str:
         """加入指定编号的游戏开黑车队（满员自动进入候补）。
 
         Args:
             team_short_id(integer): 车队短编号，例如 1
         """
         if msg := self._check_llm_enabled():
-            yield event.plain_result(msg)
-            return
+            return msg
         await self._ensure_initialized()
         try:
             group_id, _, user_id, user_name, user_umo = await self._resolve_context(event)
@@ -415,28 +441,27 @@ class GameBookingPlugin(Star):
                 user_name=user_name,
                 user_umo=user_umo,
             )
-            yield event.plain_result(self.renderer.render_join_result(res).text)
+            return self.renderer.render_join_result(res).text
         except BookingError as exc:
-            yield event.plain_result(f"上车失败：{exc}")
+            return f"上车失败：{exc}"
 
     @filter.llm_tool(name="booking_leave_team")
-    async def tool_leave_team(self, event: AstrMessageEvent, team_short_id: int) -> MessageEventResult:
+    async def tool_leave_team(self, event: AstrMessageEvent, team_short_id: int) -> str:
         """退出指定编号的车队或取消候补。
 
         Args:
             team_short_id(integer): 车队短编号，例如 1
         """
         if msg := self._check_llm_enabled():
-            yield event.plain_result(msg)
-            return
+            return msg
         await self._ensure_initialized()
         try:
             group_id, _, user_id, _, _ = await self._resolve_context(event)
             res = await self.service.leave_team(group_id=group_id, short_id=team_short_id, user_id=user_id)
             await self._dispatch_notices(res.notices)
-            yield event.plain_result(self.renderer.render_leave_result(res).text)
+            return self.renderer.render_leave_result(res).text
         except BookingError as exc:
-            yield event.plain_result(f"下车失败：{exc}")
+            return f"下车失败：{exc}"
 
     @filter.llm_tool(name="booking_set_idle")
     async def tool_set_idle(
@@ -444,7 +469,7 @@ class GameBookingPlugin(Star):
         event: AstrMessageEvent,
         games: str,
         available_after: str = "随时",
-    ) -> MessageEventResult:
+    ) -> str:
         """登记或更新个人在散人有空池的开黑意向。
 
         Args:
@@ -452,8 +477,7 @@ class GameBookingPlugin(Star):
             available_after(string): 空闲起始时间，如 20:30 或 随时
         """
         if msg := self._check_llm_enabled():
-            yield event.plain_result(msg)
-            return
+            return msg
         await self._ensure_initialized()
         try:
             group_id, _, user_id, user_name, user_umo = await self._resolve_context(event)
@@ -466,20 +490,19 @@ class GameBookingPlugin(Star):
                 available_after=parsed_time,
                 games=parsed_games,
             )
-            yield event.plain_result(self.renderer.render_idle_set(entry).text)
+            return self.renderer.render_idle_set(entry).text
         except BookingError as exc:
-            yield event.plain_result(f"登记失败：{exc}")
+            return f"登记失败：{exc}"
 
     @filter.llm_tool(name="booking_my_status")
-    async def tool_my_status(self, event: AstrMessageEvent) -> MessageEventResult:
+    async def tool_my_status(self, event: AstrMessageEvent) -> str:
         """查询当前用户自己已加入、候补中的车队及散人状态。"""
         if msg := self._check_llm_enabled():
-            yield event.plain_result(msg)
-            return
+            return msg
         await self._ensure_initialized()
         try:
             group_id, _, user_id, _, _ = await self._resolve_context(event)
             data = await self.service.get_my_bookings(group_id=group_id, user_id=user_id)
-            yield event.plain_result(self.renderer.render_my_bookings(data).text)
+            return self.renderer.render_my_bookings(data).text
         except BookingError as exc:
-            yield event.plain_result(f"查询失败：{exc}")
+            return f"查询失败：{exc}"

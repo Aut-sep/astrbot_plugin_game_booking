@@ -155,6 +155,7 @@ class BookingService:
         target_biz = biz_date_str or extracted_date or self.get_biz_date()
         is_evening_hint = False
         is_early_morning_hint = False
+        is_morning_hint = False
         for hint in ("晚上", "晚", "夜里", "夜间"):
             if token.startswith(hint):
                 is_evening_hint = True
@@ -163,6 +164,11 @@ class BookingService:
         for hint in ("凌晨", "半夜"):
             if token.startswith(hint):
                 is_early_morning_hint = True
+                token = token[len(hint) :].strip()
+                break
+        for hint in ("上午", "早上", "清晨", "早"):
+            if token.startswith(hint):
+                is_morning_hint = True
                 token = token[len(hint) :].strip()
                 break
 
@@ -184,10 +190,7 @@ class BookingService:
             raise BookingError(f"无法识别时间「{time_token}」，示例：21:00、21点半、今晚9点")
 
         if (is_evening_hint and 1 <= hour <= 11) or (
-            not is_early_morning_hint
-            and not m_colon
-            and 6 <= hour <= 11
-            and ("今晚" in time_token or "明晚" in time_token or "后晚" in time_token)
+            not is_early_morning_hint and not is_morning_hint and not m_colon and 6 <= hour <= 11
         ):
             hour += 12
 
@@ -224,16 +227,19 @@ class BookingService:
 
     # ==================== 群组上下文解析 ====================
 
-    async def record_group_interaction(self, user_id: str, group_id: str, user_umo: str) -> None:
-        """群内交互时自动更新用户的最近活跃绑定群。"""
+    async def record_group_interaction(self, user_id: str, group_id: str, user_umo: str, group_umo: str = "") -> None:
+        """群内交互时自动更新用户的最近活跃绑定群及群组 UMO。"""
         if not group_id:
             return
+        now_iso = self.now().isoformat(timespec="seconds")
         await self.storage.upsert_user_group_bind(
             user_id=user_id,
             group_id=group_id,
             user_umo=user_umo,
-            updated_at=self.now().isoformat(timespec="seconds"),
+            updated_at=now_iso,
         )
+        if group_umo:
+            await self.storage.upsert_group_info(group_id=group_id, group_umo=group_umo, updated_at=now_iso)
 
     async def resolve_group_id(self, *, user_id: str, event_group_id: str | None) -> str:
         """根据群聊/私聊上下文解析目标群号。"""
@@ -409,14 +415,15 @@ class BookingService:
             matched = self._match_idle_entries(game_name, idle_entries, exclude_user_id=creator_id)
 
             pinged_users: list[IdleEntry] = []
+            unreached_users: list[IdleEntry] = []
             notices: list[OutboundNotice] = []
             if ping_idle is True and matched:
                 await self.storage.mark_team_pinged_idle(team_info.team.id)
                 team_info.team.pinged_idle = True
-                pinged_users = matched
                 time_hhmm = start_dt.strftime("%H:%M")
                 for entry in matched:
                     if entry.user_umo:
+                        pinged_users.append(entry)
                         notices.append(
                             OutboundNotice(
                                 umo=entry.user_umo,
@@ -427,11 +434,14 @@ class BookingService:
                                 ),
                             )
                         )
+                    else:
+                        unreached_users.append(entry)
 
         return CreateTeamResult(
             team_info=team_info,
             matched_idle_count=len(matched),
             pinged_idle_users=pinged_users,
+            unreached_idle_users=unreached_users,
             notices=notices,
         )
 
@@ -595,10 +605,13 @@ class BookingService:
             await self.storage.mark_team_pinged_idle(existing.team.id)
             existing.team.pinged_idle = True
 
+        notified_users: list[IdleEntry] = []
+        unreached_users: list[IdleEntry] = []
         notices: list[OutboundNotice] = []
         time_hhmm = datetime.fromisoformat(existing.team.start_time).strftime("%H:%M")
         for entry in matched:
             if entry.user_umo:
+                notified_users.append(entry)
                 notices.append(
                     OutboundNotice(
                         umo=entry.user_umo,
@@ -609,8 +622,15 @@ class BookingService:
                         ),
                     )
                 )
+            else:
+                unreached_users.append(entry)
 
-        return PingIdleResult(team_info=existing, notified_users=matched, notices=notices)
+        return PingIdleResult(
+            team_info=existing,
+            notified_users=notified_users,
+            unreached_users=unreached_users,
+            notices=notices,
+        )
 
     async def set_idle(
         self,
